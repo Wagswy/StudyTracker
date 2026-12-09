@@ -10,10 +10,6 @@ class StudyDeviceAdminReceiver : DeviceAdminReceiver() {
     override fun onEnabled(context: Context, intent: Intent) {
         super.onEnabled(context, intent)
         Toast.makeText(context, "StudyTracker Device Admin Enabled", Toast.LENGTH_SHORT).show()
-        val protection = DeviceProtectionManager(context.applicationContext)
-        if (protection.isDeviceOwner()) {
-            protection.applyDeviceOwnerRestrictions()
-        }
         TelemetryHelper(context.applicationContext).syncReportToFirebase(
             tamperAlert = "OK - Normal"
         )
