@@ -3,14 +3,38 @@ package com.example.studytracker
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.ContextCompat
 
 class BootAndUnlockReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action == Intent.ACTION_USER_PRESENT ||
-            intent?.action == Intent.ACTION_BOOT_COMPLETED
-        ) {
-            // Directly sync the latest report to Firebase on boot or screen unlock
-            TelemetryHelper(context.applicationContext).syncReportToFirebase()
+        val action = intent?.action ?: return
+        val appContext = context.applicationContext
+        val protection = DeviceProtectionManager(appContext)
+
+        when (action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_LOCKED_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                if (protection.isDeviceOwner()) {
+                    protection.applyDeviceOwnerRestrictions()
+                }
+                if (protection.isLockServiceEnabled()) {
+                    try {
+                        ContextCompat.startForegroundService(
+                            appContext,
+                            Intent(appContext, StudentLockService::class.java)
+                        )
+                    } catch (_: Exception) {
+                    }
+                }
+                TelemetryHelper(appContext).syncReportToFirebase(
+                    tamperAlert = "🔄 Tablet Rebooted / Restarted"
+                )
+            }
+
+            Intent.ACTION_USER_PRESENT -> {
+                TelemetryHelper(appContext).syncReportToFirebase()
+            }
         }
     }
 }
