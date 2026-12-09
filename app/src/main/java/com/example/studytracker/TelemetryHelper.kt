@@ -257,6 +257,9 @@ clearFirebaseCommand(cleanBaseUrl, deviceFolder)
 } else if (action == "LOCKDOWN") {
 protection.applyDeviceOwnerRestrictions()
 clearFirebaseCommand(cleanBaseUrl, deviceFolder)
+} else if (action == "UNLOCK_RESTRICTIONS") {
+                        protection.removeDeviceOwnerRestrictions()
+                        clearFirebaseCommand(cleanBaseUrl, deviceFolder)
 }
 }
 } else {
