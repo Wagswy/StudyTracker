@@ -12,9 +12,27 @@
     }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    .login-overlay {
+      position: fixed; inset: 0; background: #111827; display: flex;
+      align-items: center; justify-content: center; padding: 20px; z-index: 2000;
+    }
+    .login-box {
+      background: #fff; width: 100%; max-width: 380px; border-radius: 12px;
+      padding: 28px; box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+    }
+    .login-box h2 { margin: 0 0 6px; font-size: 1.3rem; }
+    .login-box p { margin: 0 0 18px; font-size: 0.88rem; color: var(--muted); }
+    .login-box label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; }
+    .login-box input {
+      width: 100%; padding: 10px 12px; margin-bottom: 14px;
+      border: 1px solid var(--border); border-radius: 6px; font-size: 0.95rem;
+    }
+    .login-error { color: var(--danger); font-size: 0.85rem; margin-bottom: 12px; min-height: 18px; }
+    #appContent { display: none; }
     header { background: #111827; color: #fff; padding: 16px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
     header h1 { margin: 0; font-size: 1.25rem; }
     header .sub { font-size: 0.85rem; color: #9ca3af; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .toolbar { max-width: 1280px; margin: 16px auto; padding: 16px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .toolbar input[type="text"] { flex: 1; min-width: 240px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem; }
     button { cursor: pointer; border: none; border-radius: 6px; padding: 8px 14px; font-size: 0.88rem; font-weight: 600; }
@@ -23,6 +41,7 @@
     .btn-danger { background: var(--danger); color: #fff; }
     .btn-warn { background: var(--warn); color: #fff; }
     .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .btn-dark { background: #374151; color: #fff; }
     .stats-bar { max-width: 1280px; margin: 0 auto 16px; padding: 0 16px; display: flex; flex-wrap: wrap; gap: 12px; }
     .stat-pill { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 16px; font-size: 0.9rem; font-weight: 600; }
     .grid { max-width: 1280px; margin: 0 auto 40px; padding: 0 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
@@ -42,41 +61,147 @@
     details { border-top: 1px solid var(--border); padding-top: 8px; font-size: 0.83rem; }
     details summary { cursor: pointer; font-weight: 600; color: var(--primary); }
     .log-box { max-height: 180px; overflow-y: auto; background: #f9fafb; border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin-top: 6px; font-family: monospace; font-size: 0.76rem; white-space: pre-wrap; }
-    .toast { position: fixed; bottom: 20px; right: 20px; background: #111827; color: #fff; padding: 12px 18px; border-radius: 8px; font-size: 0.9rem; display: none; z-index: 1000; }
+    .toast { position: fixed; bottom: 20px; right: 20px; background: #111827; color: #fff; padding: 12px 18px; border-radius: 8px; font-size: 0.9rem; display: none; z-index: 3000; }
     .empty { max-width: 600px; margin: 40px auto; text-align: center; color: var(--muted); }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 2500; }
+    .modal-box { background: #fff; width: 100%; max-width: 440px; border-radius: 12px; padding: 24px; }
+    .modal-box input { width: 100%; padding: 9px 12px; margin: 6px 0 12px; border: 1px solid var(--border); border-radius: 6px; }
+    .hash-out { font-family: monospace; font-size: 0.78rem; background: #f3f4f6; padding: 8px; border-radius: 6px; word-break: break-all; margin: 8px 0 12px; }
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1>StudyTracker — Teacher Monitoring &amp; Remote Lock Dashboard</h1>
-      <div class="sub">Free school tablet monitoring, tamper alerts &amp; remote Firebase lock control</div>
-    </div>
-    <div>
-      <button class="btn-danger" onclick="lockAllTablets()">🔒 Lock All Tablets</button>
-      <button class="btn-primary" onclick="loadTablets()">🔄 Refresh Now</button>
-    </div>
-  </header>
-
-  <div class="toolbar">
-    <input type="text" id="dbUrlInput" placeholder="Paste your Firebase Realtime Database URL once and click Save DB" />
-    <button class="btn-outline" onclick="saveDbUrl()">Save DB</button>
-    <input type="text" id="searchInput" placeholder="Filter by tablet name, ID, or status..." oninput="renderTablets()" />
-    <label style="font-size:0.85rem; display:flex; align-items:center; gap:4px;">
-      <input type="checkbox" id="alertsOnly" onchange="renderTablets()" /> Alerts only
-    </label>
-    <label style="font-size:0.85rem; display:flex; align-items:center; gap:4px;">
-      <input type="checkbox" id="autoRefresh" checked onchange="toggleAutoRefresh()" /> Auto-refresh (15s)
-    </label>
+  <div class="login-overlay" id="loginOverlay">
+    <form class="login-box" onsubmit="handleLogin(event)">
+      <h2>🔒 Teacher Login</h2>
+      <p>Sign in with your school Teacher ID and Password to access the StudyTracker Dashboard.</p>
+      <label for="loginId">Teacher ID</label>
+      <input type="text" id="loginId" autocomplete="username" required placeholder="Enter Teacher ID" />
+      <label for="loginPass">Password</label>
+      <input type="password" id="loginPass" autocomplete="current-password" required placeholder="Enter Password" />
+      <div class="login-error" id="loginError"></div>
+      <button type="submit" class="btn-primary" style="width:100%; padding:10px;">Sign In</button>
+    </form>
   </div>
 
-  <div class="stats-bar" id="statsBar"></div>
-  <div class="grid" id="tabletGrid"></div>
+  <div class="modal-backdrop" id="credModal">
+    <div class="modal-box">
+      <h3 style="margin-top:0;">🔑 Change Dashboard Login</h3>
+      <p style="font-size:0.85rem; color:var(--muted);">Updates your login immediately in this browser. To update it across all devices, copy the generated SHA-256 hash into <code>DEFAULT_AUTH_HASH</code> in <code>dashboard/index.html</code> on GitHub.</p>
+      <label style="font-size:0.85rem; font-weight:600;">New Teacher ID</label>
+      <input type="text" id="newLoginId" placeholder="e.g. principal" />
+      <label style="font-size:0.85rem; font-weight:600;">New Password</label>
+      <input type="password" id="newLoginPass" placeholder="Enter strong password" />
+      <div id="hashBox" class="hash-out" style="display:none;"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" class="btn-outline" onclick="closeCredModal()">Close</button>
+        <button type="button" class="btn-primary" onclick="saveNewCredentials()">Save &amp; Generate Hash</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="appContent">
+    <header>
+      <div>
+        <h1>StudyTracker — Teacher Monitoring &amp; Remote Lock Dashboard</h1>
+        <div class="sub">Free school tablet monitoring, tamper alerts &amp; remote Firebase lock control</div>
+      </div>
+      <div class="header-actions">
+        <button class="btn-danger" onclick="lockAllTablets()">🔒 Lock All Tablets</button>
+        <button class="btn-primary" onclick="loadTablets()">🔄 Refresh Now</button>
+        <button class="btn-dark" onclick="openCredModal()">🔑 Change Login</button>
+        <button class="btn-outline" onclick="logout()">🚪 Logout</button>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <input type="text" id="dbUrlInput" placeholder="Paste your Firebase Realtime Database URL once and click Save DB" />
+      <button class="btn-outline" onclick="saveDbUrl()">Save DB</button>
+      <input type="text" id="searchInput" placeholder="Filter by tablet name, ID, or status..." oninput="renderTablets()" />
+      <label style="font-size:0.85rem; display:flex; align-items:center; gap:4px;">
+        <input type="checkbox" id="alertsOnly" onchange="renderTablets()" /> Alerts only
+      </label>
+      <label style="font-size:0.85rem; display:flex; align-items:center; gap:4px;">
+        <input type="checkbox" id="autoRefresh" checked onchange="toggleAutoRefresh()" /> Auto-refresh (15s)
+      </label>
+    </div>
+
+    <div class="stats-bar" id="statsBar"></div>
+    <div class="grid" id="tabletGrid"></div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
+    // SHA-256 hash of "TeacherID:Password" (never stores plaintext password in repo)
+    const DEFAULT_AUTH_HASH = "7a26c381a0a02d52ecb277420b8f0ddf7ee970d9d0b5ff698d09b856df36da27";
     let allTablets = {};
     let refreshTimer = null;
+
+    async function sha256Hex(str) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function getActiveAuthHash() {
+      return localStorage.getItem("studytracker_auth_hash") || DEFAULT_AUTH_HASH;
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const id = document.getElementById("loginId").value.trim();
+      const pass = document.getElementById("loginPass").value;
+      const errEl = document.getElementById("loginError");
+      errEl.textContent = "";
+
+      const hash = await sha256Hex(id + ":" + pass);
+      if (hash === getActiveAuthHash()) {
+        sessionStorage.setItem("studytracker_logged_in", hash);
+        document.getElementById("loginPass").value = "";
+        unlockDashboard();
+      } else {
+        errEl.textContent = "Invalid Teacher ID or Password.";
+      }
+    }
+
+    function unlockDashboard() {
+      document.getElementById("loginOverlay").style.display = "none";
+      document.getElementById("appContent").style.display = "block";
+      document.getElementById("dbUrlInput").value = getBaseUrl();
+      loadTablets();
+      toggleAutoRefresh();
+    }
+
+    function logout() {
+      clearInterval(refreshTimer);
+      sessionStorage.removeItem("studytracker_logged_in");
+      document.getElementById("appContent").style.display = "none";
+      document.getElementById("loginOverlay").style.display = "flex";
+    }
+
+    function openCredModal() {
+      document.getElementById("hashBox").style.display = "none";
+      document.getElementById("credModal").style.display = "flex";
+    }
+
+    function closeCredModal() {
+      document.getElementById("credModal").style.display = "none";
+    }
+
+    async function saveNewCredentials() {
+      const id = document.getElementById("newLoginId").value.trim();
+      const pass = document.getElementById("newLoginPass").value;
+      if (!id || pass.length < 4) {
+        showToast("Enter an ID and a password of at least 4 characters.");
+        return;
+      }
+      const newHash = await sha256Hex(id + ":" + pass);
+      localStorage.setItem("studytracker_auth_hash", newHash);
+      sessionStorage.setItem("studytracker_logged_in", newHash);
+      const box = document.getElementById("hashBox");
+      box.textContent = "SHA-256 Hash (copy to DEFAULT_AUTH_HASH on GitHub for all devices): " + newHash;
+      box.style.display = "block";
+      showToast("Login updated in this browser!");
+    }
 
     function getBaseUrl() {
       const paramDb = new URLSearchParams(window.location.search).get("db");
@@ -233,9 +358,9 @@
       }
     }
 
-    document.getElementById("dbUrlInput").value = getBaseUrl();
-    loadTablets();
-    toggleAutoRefresh();
+    if (sessionStorage.getItem("studytracker_logged_in") === getActiveAuthHash()) {
+      unlockDashboard();
+    }
   </script>
 </body>
 </html>
