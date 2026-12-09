@@ -24,12 +24,18 @@ class BootAndUnlockReceiver : BroadcastReceiver() {
                     } catch (_: Exception) {
                     }
                 }
+                if (protection.isTabletLocked()) {
+                    protection.showLockScreen()
+                }
                 TelemetryHelper(appContext).syncReportToFirebase(
                     tamperAlert = "🔄 Tablet Rebooted / Restarted"
                 )
             }
 
             Intent.ACTION_USER_PRESENT -> {
+                if (protection.isTabletLocked()) {
+                    protection.showLockScreen()
+                }
                 TelemetryHelper(appContext).syncReportToFirebase()
             }
         }
