@@ -107,6 +107,7 @@
       </div>
       <div class="header-actions">
         <button class="btn-danger" onclick="lockAllTablets()">🔒 Lock All Tablets</button>
+        <button class="btn-warn" onclick="changeAllTabletsPin()">🔢 Change All PINs</button>
         <button class="btn-primary" onclick="loadTablets()">🔄 Refresh Now</button>
         <button class="btn-dark" onclick="openCredModal()">🔑 Change Login</button>
         <button class="btn-outline" onclick="logout()">🚪 Logout</button>
@@ -267,6 +268,47 @@
       } catch (err) {
         showToast("Failed to send command: " + err.message);
       }
+
+    async function sendPinCommand(tabletId, newPin) {
+      const base = getBaseUrl();
+      if (!base) { showToast("Please save your Firebase DB URL first."); return; }
+      try {
+        const res = await fetch(base + "/commands/" + encodeURIComponent(tabletId) + ".json", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "SET_PIN", pin: newPin, issuedAt: new Date().toISOString() })
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        showToast("Updated Teacher PIN for " + tabletId + " (applies within ~30s)");
+      } catch (err) {
+        showToast("Failed to update PIN: " + err.message);
+      }
+    }
+
+    async function changeTabletPin(tabletId) {
+      const pin = prompt("Enter new Teacher PIN for " + tabletId + " (at least 4 digits):");
+      if (pin === null) return;
+      const clean = pin.trim();
+      if (!/^\d{4,}$/.test(clean)) {
+        showToast("PIN must be at least 4 numbers (digits only).");
+        return;
+      }
+      await sendPinCommand(tabletId, clean);
+    }
+
+    async function changeAllTabletsPin() {
+      const ids = Object.keys(allTablets);
+      if (ids.length === 0) { showToast("No tablets loaded."); return; }
+      const pin = prompt("Enter new Teacher PIN for ALL " + ids.length + " tablets (at least 4 digits):");
+      if (pin === null) return;
+      const clean = pin.trim();
+      if (!/^\d{4,}$/.test(clean)) {
+        showToast("PIN must be at least 4 numbers (digits only).");
+        return;
+      }
+      for (const id of ids) { await sendPinCommand(id, clean); }
+      showToast("Queued new Teacher PIN for all " + ids.length + " tablets (applies within ~30s)");
+    }
     }
 
     async function lockAllTablets() {
@@ -339,6 +381,7 @@
             <div class="actions">
               <button class="btn-danger" onclick="sendCommand('${escapeHtml(id)}', 'LOCK', 'LOCK')">🔒 Lock</button>
             <button class="btn-outline" onclick="sendCommand('${escapeHtml(id)}', 'UNLOCK', 'UNLOCK')">🔓 Unlock</button>
+              <button class="btn-warn" onclick="changeTabletPin('${escapeHtml(id)}')">🔢 Change PIN</button>
             </div>
             <details>
               <summary>View Screen Time, Domains &amp; Apps</summary>
