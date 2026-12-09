@@ -133,7 +133,10 @@
 
   <script>
     // SHA-256 hash of "TeacherID:Password" (never stores plaintext password in repo)
-    const DEFAULT_AUTH_HASH = "e5eeec91d35ad656c3e642c3535283a598e34d86c0d70822c11c3a43a7115a7b";
+    const DEFAULT_AUTH_HASHES = [
+      "e5eeec91d35ad656c3e642c3535283a598e34d86c0d70822c11c3a43a7115a7b",
+      "47c8a430c83d303d329959caae73eadd50f42d441741e701d15779be45c7607f"
+    ];
     let allTablets = {};
     let refreshTimer = null;
 
@@ -142,8 +145,13 @@
       return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
     }
 
-    function getActiveAuthHash() {
-      return localStorage.getItem("studytracker_auth_hash") || DEFAULT_AUTH_HASH;
+    function getValidAuthHashes() {
+      const custom = localStorage.getItem("studytracker_auth_hash");
+      return custom ? [custom, ...DEFAULT_AUTH_HASHES] : DEFAULT_AUTH_HASHES;
+    }
+
+    function isValidAuthHash(hash) {
+      return !!hash && getValidAuthHashes().includes(hash);
     }
 
     async function handleLogin(e) {
@@ -154,7 +162,7 @@
       errEl.textContent = "";
 
       const hash = await sha256Hex(id + ":" + pass);
-      if (hash === getActiveAuthHash()) {
+      if (isValidAuthHash(hash)) {
         sessionStorage.setItem("studytracker_logged_in", hash);
         document.getElementById("loginPass").value = "";
         unlockDashboard();
@@ -358,7 +366,7 @@
       }
     }
 
-    if (sessionStorage.getItem("studytracker_logged_in") === getActiveAuthHash()) {
+    if (isValidAuthHash(sessionStorage.getItem("studytracker_logged_in"))) {
       unlockDashboard();
     }
   </script>
