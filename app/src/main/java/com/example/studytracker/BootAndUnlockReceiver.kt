@@ -15,9 +15,6 @@ class BootAndUnlockReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_LOCKED_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                if (protection.isDeviceOwner()) {
-                    protection.applyDeviceOwnerRestrictions()
-                }
                 if (protection.isLockServiceEnabled()) {
                     try {
                         ContextCompat.startForegroundService(
