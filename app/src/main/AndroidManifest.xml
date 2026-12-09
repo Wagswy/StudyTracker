@@ -9,9 +9,16 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:label="Study Accountability Tracker"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.Light.DarkActionBar">
@@ -27,7 +34,12 @@
             </intent-filter>
         </activity>
 
-        <!-- System-bound Accessibility Service: never shown in "Active in background" list -->
+        <!-- Teacher Remote Wi-Fi Controller -->
+        <activity
+            android:name=".TeacherControlActivity"
+            android:exported="false" />
+
+        <!-- System-bound Accessibility Service: logs browser URLs and enforces anti-tamper shield -->
         <service
             android:name=".BrowserUrlService"
             android:exported="false"
@@ -40,6 +52,40 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_config" />
         </service>
+
+        <!-- Persistent Classroom Wi-Fi Lock & Beacon Service -->
+        <service
+            android:name=".StudentLockService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Device Admin / Device Owner Receiver (Anti-Uninstall, Lock, OS Restrictions) -->
+        <receiver
+            android:name=".StudyDeviceAdminReceiver"
+            android:exported="true"
+            android:label="StudyTracker Device Protection"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Boot, Unlock, and App Update Persistence Receiver -->
+        <receiver
+            android:name=".BootAndUnlockReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>
