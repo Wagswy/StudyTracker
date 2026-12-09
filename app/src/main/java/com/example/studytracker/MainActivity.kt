@@ -206,7 +206,10 @@ class MainActivity : AppCompatActivity() {
             "Enable 5-Min Teacher Maintenance Mode (Pause Tamper Shield)",
             "Stop Classroom Lock Service",
             "Set Tablet Name & Teacher PIN",
-            "Remove Device Owner OS Restrictions (For Servicing)"
+            "Remove Device Owner OS Restrictions (For Servicing)",
+            "Start Study Kiosk Mode (Lock Task / Screen Pin)",
+            "Exit Study Kiosk Mode",
+            "Configure Allowed Study Kiosk Apps"
         )
 
         AlertDialog.Builder(this)
@@ -238,11 +241,63 @@ class MainActivity : AppCompatActivity() {
                         }
                         updateStatusBanner()
                     }
+                5 -> startStudyKioskMode()
+                6 -> stopStudyKioskMode()
+                7 -> showKioskAppsDialog()
                 }
             }
             .setNegativeButton("Close", null)
             .show()
     }
+    private fun startStudyKioskMode() {
+        if (protection.isDeviceOwner()) {
+            protection.configureKioskLockTaskPackages()
+        }
+        try {
+            startLockTask()
+            Toast.makeText(
+                this,
+                if (protection.isDeviceOwner()) "Study Kiosk Mode active (PIN required to exit)."
+                else "Screen Pinning started (provision Device Owner for full lock-task kiosk).",
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not start Kiosk Mode on this device.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun stopStudyKioskMode() {
+        try {
+            stopLockTask()
+            Toast.makeText(this, "Exited Study Kiosk Mode.", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Tablet is not currently in Kiosk Mode.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showKioskAppsDialog() {
+        val current = protection.getKioskAllowedPackages()
+            .filter { it != packageName }
+            .joinToString(", ")
+        val input = EditText(this).apply {
+            hint = "Comma-separated package names (e.g. com.android.chrome)"
+            setText(current)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Allowed Study Kiosk Apps")
+            .setMessage("Enter extra app package names allowed during Device Owner Kiosk Mode (StudyTracker is always included).")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                protection.setKioskAllowedPackages(input.text.toString().trim())
+                if (protection.isDeviceOwner()) {
+                    protection.configureKioskLockTaskPackages()
+                }
+                Toast.makeText(this, "Kiosk app allowlist saved.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+    
 
     private fun showNameAndPinDialog() {
         val container = LinearLayout(this).apply {
