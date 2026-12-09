@@ -124,6 +124,15 @@ class StudentLockService : Service() {
                                         )
                                     }
                                 }
+                                command == "UNLOCK:$expectedPin" -> {
+                                    protection.unlockTablet()
+                                    writer.println("OK_UNLOCKED")
+                                    TelemetryHelper(applicationContext).syncReportToFirebase(
+                                        tamperAlert = "OK - Normal"
+                                    )
+                                }
+
+
                                 command == "SYNC:$expectedPin" -> {
                                     TelemetryHelper(applicationContext).syncReportToFirebase()
                                     writer.println("OK_SYNCED")
