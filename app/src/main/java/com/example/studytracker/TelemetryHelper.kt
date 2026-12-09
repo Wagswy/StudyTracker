@@ -11,6 +11,8 @@ import android.os.Process
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -121,10 +123,12 @@ class TelemetryHelper(private val context: Context) {
     }
 
     fun buildFormattedTextReport(): String {
+      val protection = DeviceProtectionManager(context)
         val sb = StringBuilder()
         sb.append("📱 TABLET ID: ${getUniqueTabletId()}\n")
         sb.append("Last Synced: ${dateFormat.format(Date())}\n\n")
-
+        sb.append("${protection.getProtectionSummary()}\n")
+        
         if (!hasUsageStatsPermission()) {
             sb.append("⚠️ USAGE STATS PERMISSION NOT GRANTED.\n")
             sb.append("Tap Button 1 above and enable Usage Access.\n\n")
@@ -173,10 +177,14 @@ class TelemetryHelper(private val context: Context) {
                 val cleanBaseUrl = FIREBASE_BASE_URL.trimEnd('/')
                 val usageGranted = hasUsageStatsPermission()
 
+                              val protection = DeviceProtectionManager(context)
+                val deviceAdminActive = protection.isDeviceAdmin()
+                val deviceOwnerActive = protection.isDeviceOwner()
                 val finalStatus = when {
                     tamperAlert != "OK - Normal" -> tamperAlert
                     !usageGranted -> "⚠️ ALERT: Usage Access Permission Revoked!"
                     !accessibilityActive -> "⚠️ ALERT: Accessibility Service Disabled!"
+                   !deviceAdminActive -> "⚠️ ALERT: Device Admin Not Active!"
                     else -> "🟢 ACTIVE"
                 }
 
@@ -187,6 +195,11 @@ class TelemetryHelper(private val context: Context) {
                     put("lastUpdatedEpoch", System.currentTimeMillis())
                     put("usagePermissionActive", usageGranted)
                     put("accessibilityActive", accessibilityActive)
+                    put("tabletName", protection.getTabletName())
+                    put("deviceAdminActive", deviceAdminActive)
+                    put("deviceOwnerActive", deviceOwnerActive)
+                    put("tamperShieldActive", protection.isTamperShieldEnabled() && !protection.isMaintenanceModeActive())
+                   put("lockServiceActive", protection.isLockServiceEnabled())
                     put("screenTimeLast24h", JSONArray(getDailyScreenTime().take(100).map {
                         "${it.packageName}:${it.totalMinutes} mins"
                     }))
@@ -213,6 +226,7 @@ class TelemetryHelper(private val context: Context) {
 
                 val success = conn.responseCode in 200..299
                 conn.disconnect()
+                checkFirebaseRemoteCommands(cleanBaseUrl, deviceFolder, protection)
                 onComplete?.invoke(success)
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -220,4 +234,48 @@ class TelemetryHelper(private val context: Context) {
             }
         }
     }
+    private fun checkFirebaseRemoteCommands(
+        cleanBaseUrl: String,
+        deviceFolder: String,
+protection: DeviceProtectionManager
+) {
+        try {
+val cmdUrl = URL("$cleanBaseUrl/commands/$deviceFolder.json")
+val conn = cmdUrl.openConnection() as HttpURLConnection
+conn.requestMethod = "GET"
+conn.connectTimeout = 4000
+conn.readTimeout = 4000
+if (conn.responseCode in 200..299) {
+val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }.trim()
+conn.disconnect()
+if (body.isNotEmpty() && body != "null") {
+val json = JSONObject(body)
+val action = json.optString("action", "").uppercase(Locale.getDefault())
+if (action == "LOCK") {
+protection.lockTabletNow()
+clearFirebaseCommand(cleanBaseUrl, deviceFolder)
+} else if (action == "LOCKDOWN") {
+protection.applyDeviceOwnerRestrictions()
+clearFirebaseCommand(cleanBaseUrl, deviceFolder)
+}
+}
+} else {
+conn.disconnect()
+}
+} catch (_: Exception) {
+}
+}
+
+private fun clearFirebaseCommand(cleanBaseUrl: String, deviceFolder: String) {
+try {
+val cmdUrl = URL("$cleanBaseUrl/commands/$deviceFolder.json")
+val conn = cmdUrl.openConnection() as HttpURLConnection
+conn.requestMethod = "DELETE"
+conn.connectTimeout = 4000
+conn.readTimeout = 4000
+conn.responseCode
+conn.disconnect()
+} catch (_: Exception) {
+}
+}
 }
