@@ -29,7 +29,7 @@ class TelemetryHelper(private val context: Context) {
 
     companion object {
         // PASTE YOUR BASE FIREBASE URL BELOW (No trailing slash "/" or ".json")
-        const val FIREBASE_BASE_URL = "https://studytracker-b3c55-default-rtdb.firebaseio.com"
+        const val FIREBASE_BASE_URL = "https://lockdown-7400c-default-rtdb.asia-southeast1.firebase.app"
     }
 
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
