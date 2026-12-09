@@ -14,6 +14,7 @@ class BrowserUrlService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastPeriodicSyncTime = 0L
+    private var lastTamperActionTime = 0L
 
     companion object {
         val loggedDomains: MutableList<String> = Collections.synchronizedList(mutableListOf())
@@ -29,6 +30,14 @@ class BrowserUrlService : AccessibilityService() {
         "com.brave.browser_beta",
         "com.opera.browser",
         "com.duckduckgo.mobile.android"
+    )
+
+    private val settingsAndInstallerPackages = setOf(
+        "com.android.settings",
+        "com.google.android.packageinstaller",
+        "com.android.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.sec.android.app.launcher"
     )
 
     private val urlBarIds = listOf(
@@ -67,13 +76,17 @@ class BrowserUrlService : AccessibilityService() {
         }
 
         val pkg = event?.packageName?.toString() ?: ""
+
+        val rootNode = rootInActiveWindow ?: event?.source
+        if (rootNode != null && checkAndBlockTampering(pkg, rootNode)) {
+            return
+        }
+
         val isBrowser = browserPackages.contains(pkg) ||
                 pkg.contains("browser") ||
                 pkg.contains("chrome")
 
-        if (!isBrowser) return
-
-        val rootNode = rootInActiveWindow ?: event?.source ?: return
+        if (!isBrowser || rootNode == null) return
 
         for (viewId in urlBarIds) {
             val nodes = rootNode.findAccessibilityNodeInfosByViewId(viewId)
@@ -89,6 +102,80 @@ class BrowserUrlService : AccessibilityService() {
         }
 
         scanNodesForUrl(pkg, rootNode, 0)
+    }
+
+    private fun checkAndBlockTampering(pkg: String, rootNode: AccessibilityNodeInfo): Boolean {
+        val protection = DeviceProtectionManager(applicationContext)
+        if (!protection.isTamperShieldEnabled() || protection.isMaintenanceModeActive()) {
+            return false
+        }
+
+        val now = System.currentTimeMillis()
+        val combinedText = collectNodeText(rootNode, 0, StringBuilder()).toString().lowercase(Locale.getDefault())
+        if (combinedText.isBlank()) return false
+
+        if (pkg == "com.android.systemui" || pkg == "android") {
+            val looksLikePowerMenu = (combinedText.contains("power off") || combinedText.contains("shut down")) &&
+                    (combinedText.contains("restart") || combinedText.contains("reboot") || combinedText.contains("emergency"))
+            if (looksLikePowerMenu) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                if (now - lastTamperActionTime > 5000L) {
+                    lastTamperActionTime = now
+                    TelemetryHelper(applicationContext).syncReportToFirebase(
+                        tamperAlert = "⚠️ ALERT: Student opened Power/Restart menu (Blocked)"
+                    )
+                }
+                return true
+            }
+        }
+
+        if (settingsAndInstallerPackages.contains(pkg) || pkg.contains("settings") || pkg.contains("packageinstaller")) {
+            val mentionsApp = combinedText.contains("study accountability tracker") ||
+                    combinedText.contains("studytracker") ||
+                    combinedText.contains("study browser url logger") ||
+                    combinedText.contains("studytracker device protection")
+
+            val dangerousAction = combinedText.contains("uninstall") ||
+                    combinedText.contains("force stop") ||
+                    combinedText.contains("deactivate") ||
+                    combinedText.contains("device admin") ||
+                    combinedText.contains("clear data") ||
+                    combinedText.contains("clear storage") ||
+                    combinedText.contains("disable") ||
+                    combinedText.contains("use study browser url logger")
+
+            if (mentionsApp && dangerousAction) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                if (now - lastTamperActionTime > 5000L) {
+                    lastTamperActionTime = now
+                    protection.lockTabletNow()
+                    TelemetryHelper(applicationContext).syncReportToFirebase(
+                        tamperAlert = "🚨 CRITICAL: Student attempted to uninstall/disable StudyTracker (Blocked & Locked)"
+                    )
+                }
+                return true
+            }
+        }
+
+        return false
+    }
+
+    private fun collectNodeText(node: AccessibilityNodeInfo?, depth: Int, sb: StringBuilder): StringBuilder {
+        if (node == null || depth > 8 || sb.length > 2000) return sb
+        node.text?.let {
+            if (it.isNotBlank()) {
+                sb.append(it).append(' ')
+            }
+        }
+        node.contentDescription?.let {
+            if (it.isNotBlank()) {
+                sb.append(it).append(' ')
+            }
+        }
+        for (i in 0 until node.childCount) {
+            collectNodeText(node.getChild(i), depth + 1, sb)
+        }
+        return sb
     }
 
     private fun scanNodesForUrl(pkg: String, node: AccessibilityNodeInfo?, depth: Int) {
@@ -143,15 +230,16 @@ class BrowserUrlService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         handler.removeCallbacks(syncRunnable)
-        // Fire an immediate emergency packet before Android closes the service
         TelemetryHelper(applicationContext).syncReportToFirebase(
             tamperAlert = "🚨 CRITICAL: Accessibility Service Turned OFF by User!",
             accessibilityActive = false
         )
         return super.onUnbind(intent)
     }
+
     override fun onDestroy() {
         handler.removeCallbacks(syncRunnable)
         super.onDestroy()
