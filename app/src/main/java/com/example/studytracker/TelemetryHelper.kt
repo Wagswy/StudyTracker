@@ -164,8 +164,8 @@ class TelemetryHelper(private val context: Context) {
     fun syncReportToFirebase(
         tamperAlert: String = "OK - Normal",
         accessibilityActive: Boolean = true,
-        onComplete: ((Boolean) -> Unit)? = null,
-checkCommands: Boolean = true
+        checkCommands: Boolean = true,
+        onComplete: ((Boolean) -> Unit)? = null
     ) {
         thread(start = true) {
             try {
