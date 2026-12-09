@@ -98,35 +98,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val btnDeviceOwnerLockdown = Button(this).apply {
-            text = "6. Apply Full Device Owner Lockdown (Free Knox Alt)"
-            setOnClickListener {
-                if (protection.isDeviceOwner()) {
-                    val ok = protection.applyDeviceOwnerRestrictions()
-                    Toast.makeText(
-                        this@MainActivity,
-                        if (ok) "Full OS Lockdown applied (Uninstall, Safe Mode, Factory Reset & Force Stop blocked)!"
-                        else "Could not apply all restrictions.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    updateStatusBanner()
-                } else {
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Free Device Owner Setup (One-Time ADB)")
-                        .setMessage(
-                            "Standard Device Admin + Accessibility Tamper Shield are already available without a PC.\n\n" +
-                                "To permanently hard-block Uninstall, Safe Mode reboot, Factory Reset, and Force Stop at the Android OS level (like Knox Manage, for free), connect this tablet to a PC once (with no Google accounts signed in yet) and run:\n\n" +
-                                "adb shell dpm set-device-owner com.example.studytracker/.StudyDeviceAdminReceiver\n\n" +
-                                "Then tap this button again."
-                        )
-                        .setPositiveButton("OK", null)
-                        .show()
-                }
-            }
-        }
-
         val btnTeacherMode = Button(this).apply {
-            text = "7. Teacher Mode (Remote Lock / PIN / Unlock)"
+            text = "6. Teacher Mode (Remote Lock / PIN / Kiosk)"
             setOnClickListener {
                 promptTeacherPin {
                     showTeacherMenu()
@@ -149,7 +122,6 @@ class MainActivity : AppCompatActivity() {
         rootLayout.addView(btnRefreshAndSync)
         rootLayout.addView(btnEnableDeviceAdmin)
         rootLayout.addView(btnStartLockService)
-        rootLayout.addView(btnDeviceOwnerLockdown)
         rootLayout.addView(btnTeacherMode)
         rootLayout.addView(scrollView)
 
@@ -206,10 +178,8 @@ class MainActivity : AppCompatActivity() {
             "Enable 5-Min Teacher Maintenance Mode (Pause Tamper Shield)",
             "Stop Classroom Lock Service",
             "Set Tablet Name & Teacher PIN",
-            "Remove Device Owner OS Restrictions (For Servicing)",
-            "Start Study Kiosk Mode (Lock Task / Screen Pin)",
-            "Exit Study Kiosk Mode",
-            "Configure Allowed Study Kiosk Apps"
+            "Start Study Screen Pinning (Kiosk)",
+            "Exit Study Screen Pinning"
         )
 
         AlertDialog.Builder(this)
@@ -233,71 +203,32 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this, "Classroom Lock Service stopped.", Toast.LENGTH_SHORT).show()
                     }
                     3 -> showNameAndPinDialog()
-                    4 -> {
-                        if (protection.removeDeviceOwnerRestrictions()) {
-                            Toast.makeText(this, "Device Owner restrictions removed.", Toast.LENGTH_LONG).show()
-                        } else {
-                            Toast.makeText(this, "App is not currently Device Owner.", Toast.LENGTH_SHORT).show()
-                        }
-                        updateStatusBanner()
-                    }
-                5 -> startStudyKioskMode()
-                6 -> stopStudyKioskMode()
-                7 -> showKioskAppsDialog()
+                4 -> startStudyKioskMode()
+                5 -> stopStudyKioskMode()
                 }
             }
             .setNegativeButton("Close", null)
             .show()
     }
     private fun startStudyKioskMode() {
-        if (protection.isDeviceOwner()) {
-            protection.configureKioskLockTaskPackages()
-        }
         try {
             startLockTask()
-            Toast.makeText(
-                this,
-                if (protection.isDeviceOwner()) "Study Kiosk Mode active (PIN required to exit)."
-                else "Screen Pinning started (provision Device Owner for full lock-task kiosk).",
-                Toast.LENGTH_LONG
-            ).show()
+            Toast.makeText(this, "Study Screen Pinning started.", Toast.LENGTH_LONG).show()
         } catch (_: Exception) {
-            Toast.makeText(this, "Could not start Kiosk Mode on this device.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Could not start Screen Pinning on this device.", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun stopStudyKioskMode() {
         try {
             stopLockTask()
-            Toast.makeText(this, "Exited Study Kiosk Mode.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Exited Study Screen Pinning.", Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {
-            Toast.makeText(this, "Tablet is not currently in Kiosk Mode.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Tablet is not currently pinned.", Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun showKioskAppsDialog() {
-        val current = protection.getKioskAllowedPackages()
-            .filter { it != packageName }
-            .joinToString(", ")
-        val input = EditText(this).apply {
-            hint = "Comma-separated package names (e.g. com.android.chrome)"
-            setText(current)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Allowed Study Kiosk Apps")
-            .setMessage("Enter extra app package names allowed during Device Owner Kiosk Mode (StudyTracker is always included).")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                protection.setKioskAllowedPackages(input.text.toString().trim())
-                if (protection.isDeviceOwner()) {
-                    protection.configureKioskLockTaskPackages()
-                }
-                Toast.makeText(this, "Kiosk app allowlist saved.", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-    
+   
 
     private fun showNameAndPinDialog() {
         val container = LinearLayout(this).apply {
