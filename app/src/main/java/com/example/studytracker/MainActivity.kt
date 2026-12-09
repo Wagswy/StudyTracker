@@ -3,6 +3,7 @@ package com.example.studytracker
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -83,6 +84,20 @@ class MainActivity : AppCompatActivity() {
                     ).show()
                     return@setOnClickListener
                 }
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Please allow 'Display over other apps' so the Lock Screen can appear instantly.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                    return@setOnClickListener
+                }
                 protection.setTamperShieldEnabled(true)
                 protection.setLockServiceEnabled(true)
                 ContextCompat.startForegroundService(
@@ -131,6 +146,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (protection.isTabletLocked()) {
+            protection.showLockScreen()
+            return
+        }
         updateStatusBanner()
     }
 
