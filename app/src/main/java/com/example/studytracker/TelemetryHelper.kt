@@ -198,6 +198,7 @@ class TelemetryHelper(private val context: Context) {
                     put("deviceAdminActive", deviceAdminActive)
                     put("tamperShieldActive", protection.isTamperShieldEnabled() && !protection.isMaintenanceModeActive())
                    put("lockServiceActive", protection.isLockServiceEnabled())
+                    put("isLocked", protection.isTabletLocked())
                     put("screenTimeLast24h", JSONArray(getDailyScreenTime().take(100).map {
                         "${it.packageName}:${it.totalMinutes} mins"
                     }))
@@ -252,6 +253,9 @@ val action = json.optString("action", "").uppercase(Locale.getDefault())
 if (action == "LOCK") {
 protection.lockTabletNow()
 clearFirebaseCommand(cleanBaseUrl, deviceFolder)
+} else if (action == "UNLOCK") {
+        protection.unlockTablet()
+        clearFirebaseCommand(cleanBaseUrl, deviceFolder)
 }
 }
 } else {
