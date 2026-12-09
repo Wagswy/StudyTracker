@@ -77,12 +77,21 @@ class BrowserUrlService : AccessibilityService() {
         }
     }
 
+    private val commandPollRunnable = object : Runnable {
+        override fun run() {
+            TelemetryHelper(applicationContext).pollRemoteCommandsOnly()
+            handler.postDelayed(this, 30 * 1000L)
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         handler.removeCallbacks(syncRunnable)
         handler.removeCallbacks(lockWatchdogRunnable)
+        handler.removeCallbacks(commandPollRunnable)
         handler.post(syncRunnable)
         handler.post(lockWatchdogRunnable)
+        handler.postDelayed(commandPollRunnable, 10 * 1000L)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -300,6 +309,7 @@ class BrowserUrlService : AccessibilityService() {
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         handler.removeCallbacks(syncRunnable)
         handler.removeCallbacks(lockWatchdogRunnable)
+        handler.removeCallbacks(commandPollRunnable)
         TelemetryHelper(applicationContext).syncReportToFirebase(
             tamperAlert = "🚨 CRITICAL: Accessibility Service Turned OFF by User!",
             accessibilityActive = false
@@ -310,6 +320,7 @@ class BrowserUrlService : AccessibilityService() {
     override fun onDestroy() {
         handler.removeCallbacks(syncRunnable)
         handler.removeCallbacks(lockWatchdogRunnable)
+        handler.removeCallbacks(commandPollRunnable)
         super.onDestroy()
     }
 }
