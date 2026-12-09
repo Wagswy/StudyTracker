@@ -16,7 +16,8 @@ class DeviceProtectionManager(private val context: Context) {
         const val KEY_TAMPER_SHIELD_ENABLED = "tamper_shield_enabled"
         const val KEY_LOCK_SERVICE_ENABLED = "lock_service_enabled"
         const val KEY_MAINTENANCE_UNTIL = "maintenance_until_ms"
-
+        const val KEY_KIOSK_PACKAGES = "kiosk_allowed_packages"
+        
         const val DEFAULT_PIN = "1234"
         const val UDP_DISCOVERY_PORT = 8889
         const val TCP_COMMAND_PORT = 8888
@@ -128,7 +129,26 @@ class DeviceProtectionManager(private val context: Context) {
             false
         }
     }
+    fun getKioskAllowedPackages(): Array<String> {
+        val saved = prefs.getString(KEY_KIOSK_PACKAGES, "") ?: ""
+        val extras = saved.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        return (listOf(context.packageName) + extras).distinct().toTypedArray()
+    }
 
+    fun setKioskAllowedPackages(csv: String) {
+        prefs.edit().putString(KEY_KIOSK_PACKAGES, csv).apply()
+    }
+
+    fun configureKioskLockTaskPackages(): Boolean {
+        if (!isDeviceOwner()) return false
+        return try {
+            dpm.setLockTaskPackages(adminComponent, getKioskAllowedPackages())
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+    
     fun getProtectionSummary(): String {
         val adminText = if (isDeviceAdmin()) "ACTIVE" else "NOT ENABLED"
         val ownerText = if (isDeviceOwner()) "ACTIVE (Full OS Lockdown)" else "Not Provisioned (ADB optional)"
