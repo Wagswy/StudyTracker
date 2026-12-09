@@ -179,7 +179,6 @@ class TelemetryHelper(private val context: Context) {
 
                               val protection = DeviceProtectionManager(context)
                 val deviceAdminActive = protection.isDeviceAdmin()
-                val deviceOwnerActive = protection.isDeviceOwner()
                 val finalStatus = when {
                     tamperAlert != "OK - Normal" -> tamperAlert
                     !usageGranted -> "⚠️ ALERT: Usage Access Permission Revoked!"
@@ -197,7 +196,6 @@ class TelemetryHelper(private val context: Context) {
                     put("accessibilityActive", accessibilityActive)
                     put("tabletName", protection.getTabletName())
                     put("deviceAdminActive", deviceAdminActive)
-                    put("deviceOwnerActive", deviceOwnerActive)
                     put("tamperShieldActive", protection.isTamperShieldEnabled() && !protection.isMaintenanceModeActive())
                    put("lockServiceActive", protection.isLockServiceEnabled())
                     put("screenTimeLast24h", JSONArray(getDailyScreenTime().take(100).map {
@@ -254,12 +252,6 @@ val action = json.optString("action", "").uppercase(Locale.getDefault())
 if (action == "LOCK") {
 protection.lockTabletNow()
 clearFirebaseCommand(cleanBaseUrl, deviceFolder)
-} else if (action == "LOCKDOWN") {
-protection.applyDeviceOwnerRestrictions()
-clearFirebaseCommand(cleanBaseUrl, deviceFolder)
-} else if (action == "UNLOCK_RESTRICTIONS") {
-                        protection.removeDeviceOwnerRestrictions()
-                        clearFirebaseCommand(cleanBaseUrl, deviceFolder)
 }
 }
 } else {
