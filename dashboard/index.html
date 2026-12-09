@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudyTracker — School Tablet Dashboard</title>
+  <style>
+    :root {
+      --bg: #f4f6f9; --card: #ffffff; --text: #1f2937; --muted: #6b7280;
+      --border: #e5e7eb; --primary: #2563eb; --danger: #dc2626;
+      --danger-bg: #fef2f2; --warn: #d97706; --warn-bg: #fffbeb; --ok: #16a34a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    header { background: #111827; color: #fff; padding: 16px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    header .sub { font-size: 0.85rem; color: #9ca3af; }
+    .toolbar { max-width: 1280px; margin: 16px auto; padding: 16px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .toolbar input[type="text"] { flex: 1; min-width: 240px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem; }
+    button { cursor: pointer; border: none; border-radius: 6px; padding: 8px 14px; font-size: 0.88rem; font-weight: 600; }
+    button:hover { opacity: 0.9; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-warn { background: var(--warn); color: #fff; }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .stats-bar { max-width: 1280px; margin: 0 auto 16px; padding: 0 16px; display: flex; flex-wrap: wrap; gap: 12px; }
+    .stat-pill { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 16px; font-size: 0.9rem; font-weight: 600; }
+    .grid { max-width: 1280px; margin: 0 auto 40px; padding: 0 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .card.alert-critical { border-left: 5px solid var(--danger); background: var(--danger-bg); }
+    .card.alert-warn { border-left: 5px solid var(--warn); background: var(--warn-bg); }
+    .card.alert-ok { border-left: 5px solid var(--ok); }
+    .tablet-title { font-weight: 700; font-size: 1.05rem; }
+    .tablet-id { font-size: 0.78rem; color: var(--muted); font-family: monospace; }
+    .status-badge { font-size: 0.8rem; font-weight: 600; padding: 4px 8px; border-radius: 6px; background: rgba(0,0,0,0.06); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.78rem; }
+    .chip { padding: 3px 8px; border-radius: 999px; background: #e5e7eb; color: #374151; }
+    .chip.on { background: #dcfce7; color: #166534; }
+    .chip.off { background: #fee2e2; color: #991b1b; }
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .actions button { padding: 6px 10px; font-size: 0.8rem; }
+    details { border-top: 1px solid var(--border); padding-top: 8px; font-size: 0.83rem; }
+    details summary { cursor: pointer; font-weight: 600; color: var(--primary); }
+    .log-box { max-height: 180px; overflow-y: auto; background: #f9fafb; border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin-top: 6px; font-family: monospace; font-size: 0.76rem; white-space: pre-wrap; }
+    .toast { position: fixed; bottom: 20px; right: 20px; background: #111827; color: #fff; padding: 12px 18px; border-radius: 8px; font-size: 0.9rem; display: none; z-index: 1000; }
+    .empty { max-width: 600px; margin: 40px auto; text-align: center; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>StudyTracker — Teacher Monitoring &amp; Remote Lock Dashboard</h1>
+      <div class="sub">Free school tablet monitoring, tamper alerts &amp; remote Firebase lock control</div>
+    </div>
+    <div>
+      <button class="btn-danger" onclick="lockAllTablets()">🔒 Lock All Tablets</button>
+      <button class="btn-primary" onclick="loadTablets()">🔄 Refresh Now</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <input type="text" id="dbUrlInput" placeholder="Paste your Firebase Realtime Database URL once and click Save DB" />
+    <button class="btn-outline" onclick="saveDbUrl()">Save DB</button>
+    <input type="text" id="searchInput" placeholder="Filter by tablet name, ID, or status..." oninput="renderTablets()" />
+    <label style="font-size:0.85rem; display:flex; align-items:center; gap:4px;">
+      <input type="checkbox" id="alertsOnly" onchange="renderTablets()" /> Alerts only
+    </label>
+    <label style="font-size:0.85rem; display:flex; align-items:center; gap:4px;">
+      <input type="checkbox" id="autoRefresh" checked onchange="toggleAutoRefresh()" /> Auto-refresh (15s)
+    </label>
+  </div>
+
+  <div class="stats-bar" id="statsBar"></div>
+  <div class="grid" id="tabletGrid"></div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let allTablets = {};
+    let refreshTimer = null;
+
+    function getBaseUrl() {
+      const paramDb = new URLSearchParams(window.location.search).get("db");
+      const raw = (paramDb || localStorage.getItem("studytracker_db_url") || "").trim().replace(/\/+$/, "");
+      if (!raw) return "";
+      return raw.startsWith("http") ? raw : "https://" + raw;
+    }
+
+    function saveDbUrl() {
+      const val = document.getElementById("dbUrlInput").value.trim().replace(/\/+$/, "");
+      if (!val) return;
+      localStorage.setItem("studytracker_db_url", val);
+      showToast("Saved Firebase database URL");
+      loadTablets();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = "none"; }, 3000);
+    }
+
+    async function loadTablets() {
+      const base = getBaseUrl();
+      if (!base) {
+        document.getElementById("tabletGrid").innerHTML =
+          '<div class="empty">Paste your Firebase Realtime Database URL (from TelemetryHelper.kt) in the box above and click <b>Save DB</b>.</div>';
+        return;
+      }
+      try {
+        const res = await fetch(base + "/tablets.json");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        allTablets = data || {};
+        renderTablets();
+      } catch (err) {
+        document.getElementById("tabletGrid").innerHTML =
+          '<div class="empty">Could not load tablets from Firebase: ' + escapeHtml(err.message) + '</div>';
+      }
+    }
+
+    async function sendCommand(tabletId, action, label) {
+      const base = getBaseUrl();
+      if (!base) { showToast("Please save your Firebase DB URL first."); return; }
+      try {
+        const res = await fetch(base + "/commands/" + encodeURIComponent(tabletId) + ".json", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: action, issuedAt: new Date().toISOString() })
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        showToast("Sent " + label + " command to " + tabletId + " (runs on next sync)");
+      } catch (err) {
+        showToast("Failed to send command: " + err.message);
+      }
+    }
+
+    async function lockAllTablets() {
+      const ids = Object.keys(allTablets);
+      if (ids.length === 0) { showToast("No tablets loaded."); return; }
+      if (!confirm("Send remote LOCK command to all " + ids.length + " tablets?")) return;
+      for (const id of ids) { await sendCommand(id, "LOCK", "LOCK"); }
+      showToast("Queued LOCK command for " + ids.length + " tablets");
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function formatList(arr) {
+      if (!Array.isArray(arr) || arr.length === 0) return "None logged";
+      return arr.map(x => "• " + x).join("\n");
+    }
+
+    function renderTablets() {
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+      const alertsOnly = document.getElementById("alertsOnly").checked;
+      const entries = Object.entries(allTablets);
+      let alertCount = 0, adminCount = 0, ownerCount = 0;
+
+      const filtered = entries.filter(([id, t]) => {
+        const status = String(t.status || "");
+        const isAlert = status.includes("CRITICAL") || status.includes("ALERT") || !t.deviceAdminActive || !t.accessibilityActive;
+        if (isAlert) alertCount++;
+        if (t.deviceAdminActive) adminCount++;
+        if (t.deviceOwnerActive) ownerCount++;
+        if (alertsOnly && !isAlert) return false;
+        if (!query) return true;
+        return (id + " " + (t.tabletName || "") + " " + status).toLowerCase().includes(query);
+      });
+
+      document.getElementById("statsBar").innerHTML =
+        '<div class="stat-pill">Total Tablets: ' + entries.length + '</div>' +
+        '<div class="stat-pill">Alerts: ' + alertCount + '</div>' +
+        '<div class="stat-pill">Device Admin Active: ' + adminCount + '</div>' +
+        '<div class="stat-pill">Full Device Owner: ' + ownerCount + '</div>';
+
+      const grid = document.getElementById("tabletGrid");
+      if (filtered.length === 0) {
+        grid.innerHTML = '<div class="empty">No tablets match the current filter.</div>';
+        return;
+      }
+
+      filtered.sort((a, b) => (b[1].lastUpdatedEpoch || 0) - (a[1].lastUpdatedEpoch || 0));
+
+      grid.innerHTML = filtered.map(([id, t]) => {
+        const status = String(t.status || "Unknown");
+        const cardClass = status.includes("CRITICAL") ? "alert-critical"
+          : (status.includes("ALERT") || !t.deviceAdminActive ? "alert-warn" : "alert-ok");
+        const chip = (label, active) =>
+          '<span class="chip ' + (active ? "on" : "off") + '">' + label + ': ' + (active ? "ON" : "OFF") + '</span>';
+
+        return `
+          <div class="card ${cardClass}">
+            <div>
+              <div class="tablet-title">${escapeHtml(t.tabletName || id)}</div>
+              <div class="tablet-id">${escapeHtml(id)} · Last sync: ${escapeHtml(t.lastUpdated || "N/A")}</div>
+            </div>
+            <div class="status-badge">${escapeHtml(status)}</div>
+            <div class="chips">
+              ${chip("Admin", !!t.deviceAdminActive)}
+              ${chip("Device Owner", !!t.deviceOwnerActive)}
+              ${chip("Shield", !!t.tamperShieldActive)}
+              ${chip("Usage", !!t.usagePermissionActive)}
+              ${chip("Accessibility", !!t.accessibilityActive)}
+            </div>
+            <div class="actions">
+              <button class="btn-danger" onclick="sendCommand('${escapeHtml(id)}', 'LOCK', 'LOCK')">🔒 Lock</button>
+              <button class="btn-warn" onclick="sendCommand('${escapeHtml(id)}', 'LOCKDOWN', 'OS LOCKDOWN')">🛡️ Lockdown</button>
+              <button class="btn-outline" onclick="sendCommand('${escapeHtml(id)}', 'UNLOCK_RESTRICTIONS', 'UNLOCK')">🔓 Servicing Unlock</button>
+            </div>
+            <details>
+              <summary>View Screen Time, Domains &amp; Apps</summary>
+              <div style="margin-top:6px; font-weight:600;">Visited Domains</div>
+              <div class="log-box">${escapeHtml(formatList(t.visitedDomains))}</div>
+              <div style="margin-top:6px; font-weight:600;">Screen Time (24h)</div>
+              <div class="log-box">${escapeHtml(formatList(t.screenTimeLast24h))}</div>
+              <div style="margin-top:6px; font-weight:600;">Recent App Events</div>
+              <div class="log-box">${escapeHtml(formatList((t.recentAppEvents || []).slice(0, 40)))}</div>
+              <div style="margin-top:6px; font-weight:600;">Installed User Apps</div>
+              <div class="log-box">${escapeHtml(formatList(t.installedUserApps))}</div>
+            </details>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function toggleAutoRefresh() {
+      clearInterval(refreshTimer);
+      if (document.getElementById("autoRefresh").checked) {
+        refreshTimer = setInterval(loadTablets, 15000);
+      }
+    }
+
+    document.getElementById("dbUrlInput").value = getBaseUrl();
+    loadTablets();
+    toggleAutoRefresh();
+  </script>
+</body>
+</html>
