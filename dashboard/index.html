@@ -99,6 +99,31 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="pinModal">
+<div class="modal-box">
+<h3 id="pinModalTitle" style="margin-top:0;">🔢 Change Teacher PIN</h3>
+<p id="pinModalSubtitle" style="font-size:0.85rem; color:var(--muted);">Enter a new numeric Teacher PIN (at least 4 digits).</p>
+<label style="font-size:0.85rem; font-weight:600;">New Teacher PIN</label>
+<input type="text" id="newTabletPinInput" inputmode="numeric" placeholder="e.g. 5678" />
+<div id="pinModalError" style="color:var(--danger); font-size:0.85rem; margin-bottom:10px; min-height:18px;"></div>
+<div style="display:flex; gap:8px; justify-content:flex-end;">
+<button type="button" class="btn-outline" onclick="closePinModal()">Cancel</button>
+<button type="button" class="btn-primary" onclick="submitPinModal()">Save PIN</button>
+</div>
+</div>
+</div>
+
+<div class="modal-backdrop" id="lockAllModal">
+<div class="modal-box">
+<h3 style="margin-top:0;">🔒 Lock All Tablets?</h3>
+<p id="lockAllSubtitle" style="font-size:0.88rem; color:var(--muted);">Send a remote LOCK command to all listed tablets?</p>
+<div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
+<button type="button" class="btn-outline" onclick="closeLockAllModal()">Cancel</button>
+<button type="button" class="btn-danger" onclick="confirmLockAllTablets()">Lock All Now</button>
+</div>
+</div>
+</div>
+
   <div id="appContent">
     <header>
       <div>
@@ -286,38 +311,69 @@
       }
     }
 
-    async function changeTabletPin(tabletId) {
-      const pin = prompt("Enter new Teacher PIN for " + tabletId + " (at least 4 digits):");
-      if (pin === null) return;
-      const clean = pin.trim();
-      if (!/^\d{4,}$/.test(clean)) {
-        showToast("PIN must be at least 4 numbers (digits only).");
-        return;
-      }
-      await sendPinCommand(tabletId, clean);
-    }
+    let pinTargetTabletId = null;
 
-    async function changeAllTabletsPin() {
-      const ids = Object.keys(allTablets);
-      if (ids.length === 0) { showToast("No tablets loaded."); return; }
-      const pin = prompt("Enter new Teacher PIN for ALL " + ids.length + " tablets (at least 4 digits):");
-      if (pin === null) return;
-      const clean = pin.trim();
-      if (!/^\d{4,}$/.test(clean)) {
-        showToast("PIN must be at least 4 numbers (digits only).");
-        return;
-      }
-      for (const id of ids) { await sendPinCommand(id, clean); }
-      showToast("Queued new Teacher PIN for all " + ids.length + " tablets (applies within ~30s)");
-    }
+function changeTabletPin(tabletId) {
+pinTargetTabletId = tabletId;
+document.getElementById("pinModalTitle").textContent = "🔢 Change Teacher PIN";
+document.getElementById("pinModalSubtitle").textContent = "Set a new numeric Teacher PIN (at least 4 digits) for " + tabletId + ".";
+document.getElementById("newTabletPinInput").value = "";
+document.getElementById("pinModalError").textContent = "";
+document.getElementById("pinModal").style.display = "flex";
+document.getElementById("newTabletPinInput").focus();
+}
 
-    async function lockAllTablets() {
-      const ids = Object.keys(allTablets);
-      if (ids.length === 0) { showToast("No tablets loaded."); return; }
-      if (!confirm("Send remote LOCK command to all " + ids.length + " tablets?")) return;
-      for (const id of ids) { await sendCommand(id, "LOCK", "LOCK"); }
-      showToast("Queued LOCK command for " + ids.length + " tablets");
-    }
+function changeAllTabletsPin() {
+const ids = Object.keys(allTablets);
+if (ids.length === 0) { showToast("No tablets loaded yet. Make sure your Firebase DB URL is saved."); return; }
+pinTargetTabletId = "__ALL__";
+document.getElementById("pinModalTitle").textContent = "🔢 Change All Tablets PIN";
+document.getElementById("pinModalSubtitle").textContent = "Set a new numeric Teacher PIN (at least 4 digits) for all " + ids.length + " tablets.";
+document.getElementById("newTabletPinInput").value = "";
+document.getElementById("pinModalError").textContent = "";
+document.getElementById("pinModal").style.display = "flex";
+document.getElementById("newTabletPinInput").focus();
+}
+
+function closePinModal() {
+document.getElementById("pinModal").style.display = "none";
+}
+
+async function submitPinModal() {
+const clean = document.getElementById("newTabletPinInput").value.trim();
+const errEl = document.getElementById("pinModalError");
+if (!/^\d{4,}$/.test(clean)) {
+errEl.textContent = "PIN must be at least 4 numbers (digits only).";
+return;
+}
+closePinModal();
+if (pinTargetTabletId === "__ALL__") {
+const ids = Object.keys(allTablets);
+for (const id of ids) { await sendPinCommand(id, clean); }
+showToast("Queued new Teacher PIN for all " + ids.length + " tablets (applies within ~30s)");
+} else if (pinTargetTabletId) {
+await sendPinCommand(pinTargetTabletId, clean);
+}
+}
+
+function lockAllTablets() {
+const ids = Object.keys(allTablets);
+if (ids.length === 0) { showToast("No tablets loaded."); return; }
+document.getElementById("lockAllSubtitle").textContent = "Send remote LOCK command to all " + ids.length + " tablets?";
+document.getElementById("lockAllModal").style.display = "flex";
+}
+
+function closeLockAllModal() {
+document.getElementById("lockAllModal").style.display = "none";
+}
+
+async function confirmLockAllTablets() {
+closeLockAllModal();
+const ids = Object.keys(allTablets);
+for (const id of ids) { await sendCommand(id, "LOCK", "LOCK"); }
+showToast("Queued LOCK command for " + ids.length + " tablets");
+}
+   
 
     function escapeHtml(str) {
       return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
