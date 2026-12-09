@@ -268,7 +268,8 @@
       } catch (err) {
         showToast("Failed to send command: " + err.message);
       }
-
+    }
+    
     async function sendPinCommand(tabletId, newPin) {
       const base = getBaseUrl();
       if (!base) { showToast("Please save your Firebase DB URL first."); return; }
@@ -308,7 +309,6 @@
       }
       for (const id of ids) { await sendPinCommand(id, clean); }
       showToast("Queued new Teacher PIN for all " + ids.length + " tablets (applies within ~30s)");
-    }
     }
 
     async function lockAllTablets() {
