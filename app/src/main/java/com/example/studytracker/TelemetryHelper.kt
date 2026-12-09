@@ -233,6 +233,19 @@ class TelemetryHelper(private val context: Context) {
             }
         }
     }
+    fun pollRemoteCommandsOnly() {
+        thread(start = true) {
+            try {
+                if (FIREBASE_BASE_URL.contains("YOUR-PROJECT-ID")) return@thread
+                val deviceFolder = getUniqueTabletId()
+                val cleanBaseUrl = FIREBASE_BASE_URL.trimEnd('/')
+                val protection = DeviceProtectionManager(context)
+                checkFirebaseRemoteCommands(cleanBaseUrl, deviceFolder, protection)
+            } catch (_: Exception) {
+            }
+        }
+    }
+    
     private fun checkFirebaseRemoteCommands(
         cleanBaseUrl: String,
         deviceFolder: String,
@@ -256,7 +269,12 @@ clearFirebaseCommand(cleanBaseUrl, deviceFolder)
 } else if (action == "UNLOCK") {
         protection.unlockTablet()
         clearFirebaseCommand(cleanBaseUrl, deviceFolder)
-}
+} else if (action == "SET_PIN") {
+    val newPin = json.optString("pin", "").trim()
+    if (newPin.length >= 4) {
+        protection.setTeacherPin(newPin)
+    }
+    clearFirebaseCommand(cleanBaseUrl, deviceFolder)
 }
 } else {
 conn.disconnect()
