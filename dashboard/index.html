@@ -290,14 +290,13 @@
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
       const alertsOnly = document.getElementById("alertsOnly").checked;
       const entries = Object.entries(allTablets);
-      let alertCount = 0, adminCount = 0, ownerCount = 0;
+      let alertCount = 0, adminCount = 0;
 
       const filtered = entries.filter(([id, t]) => {
         const status = String(t.status || "");
         const isAlert = status.includes("CRITICAL") || status.includes("ALERT") || !t.deviceAdminActive || !t.accessibilityActive;
         if (isAlert) alertCount++;
         if (t.deviceAdminActive) adminCount++;
-        if (t.deviceOwnerActive) ownerCount++;
         if (alertsOnly && !isAlert) return false;
         if (!query) return true;
         return (id + " " + (t.tabletName || "") + " " + status).toLowerCase().includes(query);
@@ -306,8 +305,7 @@
       document.getElementById("statsBar").innerHTML =
         '<div class="stat-pill">Total Tablets: ' + entries.length + '</div>' +
         '<div class="stat-pill">Alerts: ' + alertCount + '</div>' +
-        '<div class="stat-pill">Device Admin Active: ' + adminCount + '</div>' +
-        '<div class="stat-pill">Full Device Owner: ' + ownerCount + '</div>';
+        '<div class="stat-pill">Device Admin Active: ' + adminCount + '</div>' >';
 
       const grid = document.getElementById("tabletGrid");
       if (filtered.length === 0) {
@@ -333,15 +331,12 @@
             <div class="status-badge">${escapeHtml(status)}</div>
             <div class="chips">
               ${chip("Admin", !!t.deviceAdminActive)}
-              ${chip("Device Owner", !!t.deviceOwnerActive)}
               ${chip("Shield", !!t.tamperShieldActive)}
               ${chip("Usage", !!t.usagePermissionActive)}
               ${chip("Accessibility", !!t.accessibilityActive)}
             </div>
             <div class="actions">
               <button class="btn-danger" onclick="sendCommand('${escapeHtml(id)}', 'LOCK', 'LOCK')">🔒 Lock</button>
-              <button class="btn-warn" onclick="sendCommand('${escapeHtml(id)}', 'LOCKDOWN', 'OS LOCKDOWN')">🛡️ Lockdown</button>
-              <button class="btn-outline" onclick="sendCommand('${escapeHtml(id)}', 'UNLOCK_RESTRICTIONS', 'UNLOCK')">🔓 Servicing Unlock</button>
             </div>
             <details>
               <summary>View Screen Time, Domains &amp; Apps</summary>
