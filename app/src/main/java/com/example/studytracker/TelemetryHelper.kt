@@ -276,6 +276,7 @@ clearFirebaseCommand(cleanBaseUrl, deviceFolder)
     }
     clearFirebaseCommand(cleanBaseUrl, deviceFolder)
 }
+}
 } else {
 conn.disconnect()
 }
