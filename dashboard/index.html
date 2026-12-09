@@ -165,7 +165,12 @@
     ];
     let allTablets = {};
     let refreshTimer = null;
-
+    const openDetailIds = new Set();
+    function toggleDetailsState(id, isOpen) {
+      if (isOpen) openDetailIds.add(id);
+      else openDetailIds.delete(id);
+    }
+    
     async function sha256Hex(str) {
       const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
       return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
@@ -439,7 +444,7 @@ showToast("Queued LOCK command for " + ids.length + " tablets");
             <button class="btn-outline" onclick="sendCommand('${escapeHtml(id)}', 'UNLOCK', 'UNLOCK')">🔓 Unlock</button>
               <button class="btn-warn" onclick="changeTabletPin('${escapeHtml(id)}')">🔢 Change PIN</button>
             </div>
-            <details>
+            <details ${openDetailIds.has(id) ? "open" : ""} ontoggle="toggleDetailsState('${escapeHtml(id)}', this.open)">
               <summary>View Screen Time, Domains &amp; Apps</summary>
               <div style="margin-top:6px; font-weight:600;">Visited Domains</div>
               <div class="log-box">${escapeHtml(formatList(t.visitedDomains))}</div>
