@@ -164,7 +164,8 @@ class TelemetryHelper(private val context: Context) {
     fun syncReportToFirebase(
         tamperAlert: String = "OK - Normal",
         accessibilityActive: Boolean = true,
-        onComplete: ((Boolean) -> Unit)? = null
+        onComplete: ((Boolean) -> Unit)? = null,
+checkCommands: Boolean = true
     ) {
         thread(start = true) {
             try {
@@ -225,7 +226,7 @@ class TelemetryHelper(private val context: Context) {
 
                 val success = conn.responseCode in 200..299
                 conn.disconnect()
-                checkFirebaseRemoteCommands(cleanBaseUrl, deviceFolder, protection)
+              if (checkCommands) {   checkFirebaseRemoteCommands(cleanBaseUrl, deviceFolder, protection) }
                 onComplete?.invoke(success)
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -266,13 +267,16 @@ val action = json.optString("action", "").uppercase(Locale.getDefault())
 if (action == "LOCK") {
 protection.lockTabletNow()
 clearFirebaseCommand(cleanBaseUrl, deviceFolder)
+syncReportToFirebase(tamperAlert = "🔒 Locked remotely from Dashboard", checkCommands = false)
 } else if (action == "UNLOCK") {
         protection.unlockTablet()
         clearFirebaseCommand(cleanBaseUrl, deviceFolder)
+syncReportToFirebase(tamperAlert = "OK - Normal", checkCommands = false)
 } else if (action == "SET_PIN") {
     val newPin = json.optString("pin", "").trim()
     if (newPin.length >= 4) {
         protection.setTeacherPin(newPin)
+syncReportToFirebase(tamperAlert = "OK - Normal", checkCommands = false)
     }
     clearFirebaseCommand(cleanBaseUrl, deviceFolder)
 }
