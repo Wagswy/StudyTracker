@@ -330,6 +330,7 @@
             </div>
             <div class="status-badge">${escapeHtml(status)}</div>
             <div class="chips">
+            <span class="chip ${t.isLocked ? "off" : "on"}">${t.isLocked ? "🔒 LOCKED" : "Unlocked"}</span>
               ${chip("Admin", !!t.deviceAdminActive)}
               ${chip("Shield", !!t.tamperShieldActive)}
               ${chip("Usage", !!t.usagePermissionActive)}
@@ -337,6 +338,7 @@
             </div>
             <div class="actions">
               <button class="btn-danger" onclick="sendCommand('${escapeHtml(id)}', 'LOCK', 'LOCK')">🔒 Lock</button>
+            <button class="btn-outline" onclick="sendCommand('${escapeHtml(id)}', 'UNLOCK', 'UNLOCK')">🔓 Unlock</button>
             </div>
             <details>
               <summary>View Screen Time, Domains &amp; Apps</summary>
