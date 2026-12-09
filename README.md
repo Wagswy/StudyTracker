@@ -47,3 +47,13 @@ Push changes to `main` and open the **Actions** tab on GitHub. Download the **St
 1. Install the same `app-debug.apk`.
 2. Tap **7. Teacher Mode** and enter the Teacher PIN (default: `1234`; change it right away under **Set Tablet Name & Teacher PIN**).
 3. Choose **Open Teacher Remote Lock Controller (Wi-Fi)** to view and lock connected student tablets.
+## Study Kiosk Mode (Lock Task / Screen Pinning)
+1. Tap **7. Teacher Mode** and enter the Teacher PIN.
+2. *(Optional)* Tap **Configure Allowed Study Kiosk Apps** to allow additional study apps (for example, `com.android.chrome`) alongside StudyTracker when provisioned as Device Owner.
+3. Tap **Start Study Kiosk Mode (Lock Task / Screen Pin)** to pin the tablet into study mode.
+4. To exit, tap **7. Teacher Mode** -> **Exit Study Kiosk Mode** (requires Teacher PIN).
+
+## Teacher Web Dashboard (Firebase Monitoring & Remote Lock)
+- Open `dashboard/index.html` in any browser on a teacher's phone or laptop (or enable **GitHub Pages** in repository Settings -> Pages -> Deploy from `main` branch).
+- Paste your Firebase Realtime Database URL (from `TelemetryHelper.kt`) once and click **Save DB**.
+- View live tamper alerts, screen time, visited domains, and trigger remote **Lock**, **OS Lockdown**, or **Servicing Unlock** commands for any tablet or all tablets at once.
