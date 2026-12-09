@@ -15,6 +15,7 @@ class DeviceProtectionManager(private val context: Context) {
         const val KEY_TAMPER_SHIELD_ENABLED = "tamper_shield_enabled"
         const val KEY_LOCK_SERVICE_ENABLED = "lock_service_enabled"
         const val KEY_MAINTENANCE_UNTIL = "maintenance_until_ms"
+        const val KEY_IS_LOCKED = "tablet_is_locked"
 
         const val DEFAULT_PIN = "1234"
         const val UDP_DISCOVERY_PORT = 8889
@@ -52,6 +53,12 @@ class DeviceProtectionManager(private val context: Context) {
         prefs.edit().putBoolean(KEY_LOCK_SERVICE_ENABLED, enabled).apply()
     }
 
+    fun isTabletLocked(): Boolean = prefs.getBoolean(KEY_IS_LOCKED, false)
+
+    fun setTabletLocked(locked: Boolean) {
+        prefs.edit().putBoolean(KEY_IS_LOCKED, locked).apply()
+    }
+
     fun enableMaintenanceMode(durationMs: Long = MAINTENANCE_DURATION_MS) {
         prefs.edit().putLong(KEY_MAINTENANCE_UNTIL, System.currentTimeMillis() + durationMs).apply()
     }
@@ -79,17 +86,40 @@ class DeviceProtectionManager(private val context: Context) {
         }
     }
 
-    fun lockTabletNow(): Boolean {
-        return if (isDeviceAdmin()) {
-            try {
-                dpm.lockNow()
-                true
-            } catch (_: Exception) {
-                false
+    fun showLockScreen() {
+        try {
+            val intent = Intent(context, LockOverlayActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                )
             }
-        } else {
-            false
+            context.startActivity(intent)
+        } catch (_: Exception) {
         }
+    }
+
+    fun triggerFullLock(): Boolean {
+        setTabletLocked(true)
+        showLockScreen()
+        return true
+    }
+
+    fun unlockTablet() {
+        setTabletLocked(false)
+        try {
+            val intent = Intent(LockOverlayActivity.ACTION_UNLOCK_BROADCAST).apply {
+                setPackage(context.packageName)
+            }
+            context.sendBroadcast(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun lockTabletNow(): Boolean {
+        return triggerFullLock()
     }
 
     fun getProtectionSummary(): String {
@@ -99,6 +129,7 @@ class DeviceProtectionManager(private val context: Context) {
             isTamperShieldEnabled() -> "ACTIVE"
             else -> "OFF"
         }
-        return "Device Admin: $adminText\nTamper Shield: $shieldText"
+        val lockText = if (isTabletLocked()) "LOCKED" else "Unlocked"
+        return "Device Admin: $adminText\nTamper Shield: $shieldText | Screen: $lockText"
     }
 }
