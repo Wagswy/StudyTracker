@@ -180,8 +180,13 @@ class TeacherControlActivity : AppCompatActivity() {
                 text = "LOCK"
                 setOnClickListener { sendCommand(device, "LOCK") }
             }
+val unlockBtn = Button(this).apply {
+text = "UNLOCK"
+setOnClickListener { sendCommand(device, "UNLOCK") }
+}
             row.addView(info)
             row.addView(lockBtn)
+row.addView(unlockBtn)
             deviceListContainer.addView(row)
         }
     }
@@ -198,6 +203,7 @@ class TeacherControlActivity : AppCompatActivity() {
                     writer.println("$action:$pin")
                     when (reader.readLine()?.trim()) {
                         "OK_LOCKED" -> "Locked ${device.name}"
+"OK_UNLOCKED" -> "Unlocked ${device.name}"
                         "OK_SYNCED" -> "Synced ${device.name}"
                         "ERR_NO_ADMIN" -> "${device.name}: Device Admin not enabled"
                         "ERR_INVALID_PIN" -> "${device.name}: Classroom PIN mismatch"
