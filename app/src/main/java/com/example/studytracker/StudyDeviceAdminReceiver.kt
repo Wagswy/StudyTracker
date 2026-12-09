@@ -18,8 +18,9 @@ class StudyDeviceAdminReceiver : DeviceAdminReceiver() {
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
         val protection = DeviceProtectionManager(context.applicationContext)
         if (!protection.isMaintenanceModeActive()) {
+            protection.triggerFullLock()
             TelemetryHelper(context.applicationContext).syncReportToFirebase(
-                tamperAlert = "🚨 CRITICAL: Student attempted to disable Device Admin!"
+                tamperAlert = "🚨 CRITICAL: Student attempted to disable Device Admin (Locked)!"
             )
         }
         return "Disabling StudyTracker Device Admin is prohibited on school tablets and has been reported to teachers."
