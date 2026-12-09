@@ -15,6 +15,7 @@ class BrowserUrlService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var lastPeriodicSyncTime = 0L
     private var lastTamperActionTime = 0L
+    private var lastLockEnforceTime = 0L
 
     companion object {
         val loggedDomains: MutableList<String> = Collections.synchronizedList(mutableListOf())
@@ -63,10 +64,25 @@ class BrowserUrlService : AccessibilityService() {
         }
     }
 
+    private val lockWatchdogRunnable = object : Runnable {
+        override fun run() {
+            val protection = DeviceProtectionManager(applicationContext)
+            if (protection.isTabletLocked()) {
+                val activePkg = rootInActiveWindow?.packageName?.toString() ?: ""
+                if (activePkg != packageName) {
+                    protection.showLockScreen()
+                }
+            }
+            handler.postDelayed(this, 1000L)
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         handler.removeCallbacks(syncRunnable)
+        handler.removeCallbacks(lockWatchdogRunnable)
         handler.post(syncRunnable)
+        handler.post(lockWatchdogRunnable)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -76,15 +92,33 @@ class BrowserUrlService : AccessibilityService() {
         }
 
         val pkg = event?.packageName?.toString() ?: ""
+        val cls = event?.className?.toString() ?: ""
+        val protection = DeviceProtectionManager(applicationContext)
 
-        val rootNode = rootInActiveWindow ?: event?.source
-        if (rootNode != null && checkAndBlockTampering(pkg, rootNode)) {
+        // 0. If tablet is locked by teacher, block EVERY other app/screen until Teacher PIN is entered
+        if (protection.isTabletLocked()) {
+            val isLockActivity = pkg == packageName &&
+                (cls.contains("LockOverlayActivity") || cls.isEmpty())
+            val isInputMethod = pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg.contains("gboard") || pkg.contains("honeyboard")
+            if (!isLockActivity && !isInputMethod && pkg != packageName) {
+                if (now - lastLockEnforceTime > 250L) {
+                    lastLockEnforceTime = now
+                    protection.showLockScreen()
+                }
+            }
             return
         }
 
+        // 1. Active Anti-Tamper Shield (blocks turning off Device Admin, Power menu, Uninstall, Force Stop)
+        val rootNode = rootInActiveWindow ?: event?.source
+        if (rootNode != null && checkAndBlockTampering(pkg, cls, rootNode, protection)) {
+            return
+        }
+
+        // 2. Existing Browser URL Logging (preserved 100%)
         val isBrowser = browserPackages.contains(pkg) ||
-                pkg.contains("browser") ||
-                pkg.contains("chrome")
+            pkg.contains("browser") ||
+            pkg.contains("chrome")
 
         if (!isBrowser || rootNode == null) return
 
@@ -104,19 +138,24 @@ class BrowserUrlService : AccessibilityService() {
         scanNodesForUrl(pkg, rootNode, 0)
     }
 
-    private fun checkAndBlockTampering(pkg: String, rootNode: AccessibilityNodeInfo): Boolean {
-        val protection = DeviceProtectionManager(applicationContext)
+    private fun checkAndBlockTampering(
+        pkg: String,
+        cls: String,
+        rootNode: AccessibilityNodeInfo,
+        protection: DeviceProtectionManager
+    ): Boolean {
         if (!protection.isTamperShieldEnabled() || protection.isMaintenanceModeActive()) {
             return false
         }
 
         val now = System.currentTimeMillis()
+        val lowerCls = cls.lowercase(Locale.getDefault())
         val combinedText = collectNodeText(rootNode, 0, StringBuilder()).toString().lowercase(Locale.getDefault())
-        if (combinedText.isBlank()) return false
 
+        // A. Block Power / Restart Menu (SystemUI global actions dialog)
         if (pkg == "com.android.systemui" || pkg == "android") {
             val looksLikePowerMenu = (combinedText.contains("power off") || combinedText.contains("shut down")) &&
-                    (combinedText.contains("restart") || combinedText.contains("reboot") || combinedText.contains("emergency"))
+                (combinedText.contains("restart") || combinedText.contains("reboot") || combinedText.contains("emergency"))
             if (looksLikePowerMenu) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 if (now - lastTamperActionTime > 5000L) {
@@ -129,26 +168,53 @@ class BrowserUrlService : AccessibilityService() {
             }
         }
 
-        if (settingsAndInstallerPackages.contains(pkg) || pkg.contains("settings") || pkg.contains("packageinstaller")) {
-            val mentionsApp = combinedText.contains("study accountability tracker") ||
-                    combinedText.contains("studytracker") ||
-                    combinedText.contains("study browser url logger") ||
+        // B. Hard-Block turning OFF Device Admin once it is ON (matches class name AND screen text across Android/Samsung)
+        val inSettingsOrInstaller = settingsAndInstallerPackages.contains(pkg) ||
+            pkg.contains("settings") ||
+            pkg.contains("packageinstaller")
+
+        if (inSettingsOrInstaller) {
+            if (protection.isDeviceAdmin()) {
+                val isDeviceAdminScreen = lowerCls.contains("deviceadmin") ||
+                    combinedText.contains("device admin") ||
+                    combinedText.contains("deactivate this device admin") ||
+                    combinedText.contains("remove active admin") ||
                     combinedText.contains("studytracker device protection")
 
+                if (isDeviceAdminScreen) {
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                    if (now - lastTamperActionTime > 3000L) {
+                        lastTamperActionTime = now
+                        protection.triggerFullLock()
+                        TelemetryHelper(applicationContext).syncReportToFirebase(
+                            tamperAlert = "🚨 CRITICAL: Student tried to turn OFF Device Admin (Blocked & Locked)"
+                        )
+                    }
+                    return true
+                }
+            }
+
+            // C. Block Uninstall / Force Stop / Clear Data / Disable Accessibility for StudyTracker
+            val mentionsApp = combinedText.contains("study accountability tracker") ||
+                combinedText.contains("studytracker") ||
+                combinedText.contains("study browser url logger") ||
+                combinedText.contains("studytracker device protection")
+
             val dangerousAction = combinedText.contains("uninstall") ||
-                    combinedText.contains("force stop") ||
-                    combinedText.contains("deactivate") ||
-                    combinedText.contains("device admin") ||
-                    combinedText.contains("clear data") ||
-                    combinedText.contains("clear storage") ||
-                    combinedText.contains("disable") ||
-                    combinedText.contains("use study browser url logger")
+                combinedText.contains("force stop") ||
+                combinedText.contains("deactivate") ||
+                combinedText.contains("device admin") ||
+                combinedText.contains("clear data") ||
+                combinedText.contains("clear storage") ||
+                combinedText.contains("disable") ||
+                combinedText.contains("turn off") ||
+                combinedText.contains("use study browser url logger")
 
             if (mentionsApp && dangerousAction) {
                 performGlobalAction(GLOBAL_ACTION_HOME)
-                if (now - lastTamperActionTime > 5000L) {
+                if (now - lastTamperActionTime > 3000L) {
                     lastTamperActionTime = now
-                    protection.lockTabletNow()
+                    protection.triggerFullLock()
                     TelemetryHelper(applicationContext).syncReportToFirebase(
                         tamperAlert = "🚨 CRITICAL: Student attempted to uninstall/disable StudyTracker (Blocked & Locked)"
                     )
@@ -187,10 +253,10 @@ class BrowserUrlService : AccessibilityService() {
 
         if (text.isNotEmpty()) {
             val isUrlField = viewId.contains("url") ||
-                    viewId.contains("location_bar") ||
-                    viewId.contains("omnibar") ||
-                    className.contains("EditText") ||
-                    className.contains("TextView")
+                viewId.contains("location_bar") ||
+                viewId.contains("omnibar") ||
+                className.contains("EditText") ||
+                className.contains("TextView")
 
             if (isUrlField && looksLikeUrl(text)) {
                 logCapturedUrl(pkg, text)
@@ -233,6 +299,7 @@ class BrowserUrlService : AccessibilityService() {
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         handler.removeCallbacks(syncRunnable)
+        handler.removeCallbacks(lockWatchdogRunnable)
         TelemetryHelper(applicationContext).syncReportToFirebase(
             tamperAlert = "🚨 CRITICAL: Accessibility Service Turned OFF by User!",
             accessibilityActive = false
@@ -242,6 +309,7 @@ class BrowserUrlService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(syncRunnable)
+        handler.removeCallbacks(lockWatchdogRunnable)
         super.onDestroy()
     }
 }
